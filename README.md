@@ -30,8 +30,12 @@ you don't need the exact words.
   and how recent the clip is.
 - **Paste straight back.** <kbd>Enter</kbd> pastes the clip into the app you were in.
   <kbd>Shift</kbd>+<kbd>Enter</kbd> only copies it.
+- **Liquid glass.** The search box is Apple-style liquid glass (refraction, frost, rim light,
+  spring motion) drawn over a snapshot of your own desktop, so it bends whatever is behind it.
+  Leave the field empty for a moment and its filters bud off as droplets: **Pinned**,
+  **Links** and **Code**.
 - **Pin what matters.** <kbd>Ctrl</kbd>+<kbd>P</kbd> pins a clip so it stays at the top and
-  is never cleaned up. <kbd>Del</kbd> removes a clip.
+  is never cleaned up. <kbd>Ctrl</kbd>+<kbd>Del</kbd> removes a clip.
 - **Private by design.** See [Privacy](#privacy). Nothing leaves your PC.
 - **Light.** A 22 MB model (MiniLM, quantized) on ONNX Runtime embeds a clip in about 3 ms
   on the CPU. No PyTorch, no GPU needed, no account.
@@ -55,7 +59,7 @@ The model is inside the zip, so meaning search works offline from the first laun
 | <kbd>Enter</kbd> | Paste it into the app you came from |
 | <kbd>Shift</kbd>+<kbd>Enter</kbd> | Copy it only |
 | <kbd>Ctrl</kbd>+<kbd>P</kbd> | Pin or unpin |
-| <kbd>Del</kbd> (at the end of the query) | Delete the clip |
+| <kbd>Ctrl</kbd>+<kbd>Del</kbd> | Delete the clip |
 | <kbd>Esc</kbd> | Close |
 
 ## Privacy
@@ -79,6 +83,8 @@ it keeps:
 - **Offline.** No network requests at all in the release build. Running from source, the
   model is downloaded once from Hugging Face.
 - The log (`%APPDATA%\ClipBrain\clipbrain.log`) records status only, never clip text.
+- The desktop snapshot behind the glass is taken when you open search, kept in memory only,
+  and dropped when the box closes. Set `"backdrop": "gradient"` to turn it off.
 
 ## How it compares
 
@@ -100,6 +106,7 @@ editing it.
 | --- | --- | --- |
 | `hotkey` | `ctrl+alt+v` | Opens search |
 | `fallback_hotkey` | `ctrl+shift+space` | Used if the hotkey is taken |
+| `backdrop` | `desktop` | What the glass bends: your desktop, or `gradient` for a fixed backdrop |
 | `paste_on_enter` | `true` | Enter pastes, not just copies |
 | `max_clips` | `2000` | Unpinned clips kept |
 | `max_age_days` | `30` | Unpinned clips older than this are deleted (`0` keeps them) |
@@ -129,8 +136,9 @@ $env:CLIPBRAIN_TEST_MODEL = "1"; .venv\Scripts\python tests\test_core.py
 ```
 
 `tests\e2e_clipboard.py` checks the live clipboard listener and puts your clipboard back
-afterwards. `tests\demo_gif.py` records `docs/demo.gif` from made-up clips in a throwaway
-history.
+afterwards. `tests\e2e_glass.py` opens the real search window with made-up clips.
+`tests\demo_gif.py` records `docs/demo.gif` from made-up clips in a throwaway history
+(needs Node with Playwright).
 
 ## How it works
 
@@ -138,11 +146,18 @@ history.
    `WM_CLIPBOARDUPDATE` on every copy.
 2. The clip goes through the privacy checks, then is encrypted and stored in SQLite.
 3. MiniLM turns the clip into a 384-number vector (`all-MiniLM-L6-v2`, int8, ONNX Runtime).
-4. Your query gets a vector too. Clips are ranked by cosine similarity, blended with
+4. The search box is a WebView2 window (pywebview) running Liquid Glass UI.
+5. Your query gets a vector too. Clips are ranked by cosine similarity, blended with
    keyword matches and recency.
 
 Also by the same author: [GhostText](https://github.com/saihardhikreddy/ghosttext), offline
 AI autocomplete for every Windows app.
+
+## Credits
+
+The glass is [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) by Bilal Abdullah
+Gürşen (MIT, see `clipbrain/web/LICENSE`), installed unchanged through the
+[liquid glass builder](https://liquid-glass-builder.vercel.app).
 
 ## License
 

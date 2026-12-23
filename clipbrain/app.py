@@ -9,12 +9,13 @@ import winreg
 from pathlib import Path
 
 import pystray
+import webview
 from PIL import Image, ImageDraw
 
 from . import __version__, config, privacy, winclip
 from .embed import Embedder
 from .store import Store
-from .ui import SearchWindow
+from .glassui import GlassWindow
 from .vault import Vault
 
 FROZEN = getattr(sys, "frozen", False)
@@ -78,7 +79,8 @@ class App:
         self.embedder = Embedder(self.cfg["model_repo"], self.cfg["model_files"], home / "models")
         self.store = Store(home / "clips.db", Vault(home / "key.bin"), self.embedder,
                            self.cfg["max_clips"], self.cfg["max_age_days"])
-        self.window = SearchWindow(self.store, self.embedder, self.choose, self.status_text)
+        self.window = GlassWindow(self.store, self.embedder, self.choose, self.status_text,
+                                  self.cfg.get("backdrop", "desktop"))
         hotkeys = [self.cfg["hotkey"], self.cfg.get("fallback_hotkey")]
         self.watcher = winclip.ClipWatcher(self.on_clip, self.window.show, [h for h in hotkeys if h])
         self._worker_lock = threading.Lock()
@@ -153,11 +155,10 @@ class App:
 
     def _quit(self):
         self.watcher.stop()
-        self.window.quit()
         self.icon.stop()
+        self.window.window.destroy()
 
     def run(self):
-        threading.Thread(target=self.window.run, daemon=True, name="ui").start()
         self.watcher.start()
         self.embedder.load_async()
 
@@ -171,7 +172,9 @@ class App:
             set_autostart(True)  # on by default, once; the tray toggle is respected after that
             (config.data_dir() / ".autostart-set").touch()
         self.icon = pystray.Icon("ClipBrain", make_icon(), "Clip Brain", self._menu())
-        self.icon.run()
+        self.icon.run_detached()
+        # WebView2 wants the main thread; the tray runs on its own.
+        webview.start(gui="edgechromium", private_mode=True, http_server=True)
 
 
 def main():

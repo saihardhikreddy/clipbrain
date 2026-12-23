@@ -3,3 +3,4 @@ pillow==13.0.0
 numpy==2.5.5
 onnxruntime==1.32.0
 tokenizers==0.23.3  # 1.x removed enable_truncation/enable_padding
+pywebview==6.2.1

@@ -81,6 +81,49 @@ _sig(kernel32.OpenProcess, wt.HANDLE, wt.DWORD, wt.BOOL, wt.DWORD)
 _sig(kernel32.CloseHandle, wt.BOOL, wt.HANDLE)
 _sig(kernel32.QueryFullProcessImageNameW, wt.BOOL, wt.HANDLE, wt.DWORD, wt.LPWSTR, ctypes.POINTER(wt.DWORD))
 
+RECT, POINT = wt.RECT, wt.POINT
+
+
+class MONITORINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wt.DWORD), ("rcMonitor", wt.RECT), ("rcWork", wt.RECT), ("dwFlags", wt.DWORD)]
+
+
+_sig(user32.FindWindowW, wt.HWND, wt.LPCWSTR, wt.LPCWSTR)
+_sig(user32.GetCursorPos, wt.BOOL, ctypes.POINTER(wt.POINT))
+_sig(user32.GetWindowRect, wt.BOOL, wt.HWND, ctypes.POINTER(wt.RECT))
+_sig(user32.SetWindowPos, wt.BOOL, wt.HWND, wt.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+     ctypes.c_int, wt.UINT)
+_sig(user32.MonitorFromPoint, wt.HANDLE, wt.POINT, wt.DWORD)
+_sig(user32.GetMonitorInfoW, wt.BOOL, wt.HANDLE, ctypes.POINTER(MONITORINFO))
+_sig(user32.AttachThreadInput, wt.BOOL, wt.DWORD, wt.DWORD, wt.BOOL)
+_sig(user32.BringWindowToTop, wt.BOOL, wt.HWND)
+_sig(user32.IsWindowVisible, wt.BOOL, wt.HWND)
+_sig(kernel32.GetCurrentThreadId, wt.DWORD)
+
+
+def monitor_work_area(pt):
+    """(left, top, right, bottom) of the work area of the monitor holding pt."""
+    mi = MONITORINFO(cbSize=ctypes.sizeof(MONITORINFO))
+    user32.GetMonitorInfoW(user32.MonitorFromPoint(pt, 2), ctypes.byref(mi))  # MONITOR_DEFAULTTONEAREST
+    r = mi.rcWork
+    return r.left, r.top, r.right, r.bottom
+
+
+def force_foreground(hwnd):
+    """Bring our window to the front with keyboard focus (we were just sent the hotkey)."""
+    fg = user32.GetForegroundWindow()
+    me = kernel32.GetCurrentThreadId()
+    other = user32.GetWindowThreadProcessId(fg, None) if fg else 0
+    if other and other != me:
+        user32.AttachThreadInput(me, other, True)
+    try:
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+    finally:
+        if other and other != me:
+            user32.AttachThreadInput(me, other, False)
+
+
 # Formats that password managers and other apps set to say "don't record this clip".
 _PRIVATE_FORMATS = ["ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore"]
 _HISTORY_FORMAT = "CanIncludeInClipboardHistory"  # DWORD 0 means "keep out of history"

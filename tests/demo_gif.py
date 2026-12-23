@@ -1,107 +1,83 @@
-"""Records docs/demo.gif from the real search window, filled with made-up clips only.
+"""Records docs/demo.gif and docs/screenshot.png from the real app, with made-up clips.
 
     .venv\\Scripts\\python tests\\demo_gif.py
 
-Uses a throwaway history (CLIPBRAIN_HOME in a temp folder) and never reads or writes the
-real clipboard or the real history.
+Runs Clip Brain from source in a throwaway history with the gradient backdrop, opens the
+search window with the hotkey, then drives the page over the DevTools protocol
+(tests/demo_cdp.js, needs Node + Playwright). Frames are page screenshots, so nothing else
+on the screen can end up in them. Stop any installed Clip Brain first: it holds the hotkey.
 """
+import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
-import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-os.environ["CLIPBRAIN_HOME"] = tempfile.mkdtemp(prefix="clipbrain-demo-")
+HOME = tempfile.mkdtemp(prefix="clipbrain-demo-")
+os.environ["CLIPBRAIN_HOME"] = HOME
 
-from PIL import ImageGrab  # noqa: E402
+from PIL import Image  # noqa: E402
 
-from clipbrain import config  # noqa: E402
+from clipbrain import config, winclip as w  # noqa: E402
 from clipbrain.embed import Embedder  # noqa: E402
 from clipbrain.store import Store  # noqa: E402
-from clipbrain.ui import SearchWindow  # noqa: E402
 from clipbrain.vault import Vault  # noqa: E402
+from tests.e2e_glass import keys  # noqa: E402
+from tests.fake_clips import CLIPS, H  # noqa: E402
 
-OUT = os.path.join(ROOT, "docs", "demo.gif")
-H = 3600
-CLIPS = [  # (text, app, hours ago)
-    ("Dinner reservation at Olive Garden, Friday 7:30 pm, table for 4", "chrome.exe", 1),
-    ("SELECT name, email FROM users WHERE active = 1 ORDER BY created_at DESC;", "Code.exe", 2),
-    ("Order #4471 shipped via BlueDart, tracking BD99812, arriving Monday", "msedge.exe", 5),
-    ("https://github.com/example/weather-app/pull/42", "chrome.exe", 7),
-    ("Team sync moved to 221B Baker Street, 3rd floor, Thursday 3 pm", "OUTLOOK.EXE", 26),
-    ("def fib(n):\n    return n if n < 2 else fib(n - 1) + fib(n - 2)", "Code.exe", 30),
-    ("Flight AI 302 departs Hyderabad 06:45, gate 12, seat 14C", "msedge.exe", 50),
-    ("Remember to renew the car insurance before the 28th", "Notepad.exe", 52),
-    ("The mitochondria is the powerhouse of the cell", "WINWORD.EXE", 70),
-    ("npm install --save-dev vitest @testing-library/react", "WindowsTerminal.exe", 90),
-    ("Guest wifi: CoffeeLab-5G, ask the counter for the code", "Telegram.exe", 120),
-    ("Rent for December: 18,500, due on the 5th", "WhatsApp.exe", 150),
-]
-SCRIPT = ["", "where is my package", "meeting location", "that sql thing", "plane ticket"]
+PORT = 9333
+DOCS = os.path.join(ROOT, "docs")
 
 
 def main():
-    import ctypes
-    ctypes.windll.shcore.SetProcessDpiAwareness(1)  # so Tk and the screen grab agree on pixels
-    home = config.data_dir()
-    src = os.path.join(os.environ.get("APPDATA", ""), "ClipBrain", "models")
-    emb = Embedder(config.DEFAULTS["model_repo"], config.DEFAULTS["model_files"],
-                   src if os.path.isdir(src) else home / "models")
-    assert emb.load(), emb.status
-    store = Store(home / "clips.db", Vault(home / "key.bin"), emb)
+    cfg = config.load()
+    cfg["backdrop"] = "gradient"
+    (config.data_dir() / "config.json").write_text(json.dumps(cfg))
+    e = Embedder(cfg["model_repo"], cfg["model_files"], os.path.join(os.environ["APPDATA"], "ClipBrain", "models"))
+    assert e.load(False), e.status
+    s = Store(config.data_dir() / "clips.db", Vault(config.data_dir() / "key.bin"), e)
     now = time.time()
     for text, app, hours in reversed(CLIPS):
-        store.add(text, app, now=now - hours * H)
-    win = SearchWindow(store, emb, lambda *a: None)
-    threading.Thread(target=win.run, daemon=True).start()
-    time.sleep(1.0)
-    win.hide_on_blur = False
-    win.show(None)
-    time.sleep(1.0)
+        s.add(text, app, now=now - hours * H)
+    s.close()
 
-    box = {}
+    env = dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f"--remote-debugging-port={PORT}")
+    app = subprocess.Popen([sys.executable, "-m", "clipbrain"], cwd=ROOT, env=env)
+    frames_dir = tempfile.mkdtemp(prefix="clipbrain-frames-")
+    try:
+        log = config.data_dir() / "clipbrain.log"
+        for _ in range(100):
+            time.sleep(0.2)
+            if log.exists() and "search hotkey: ctrl+alt+v" in log.read_text():
+                break
+        else:
+            raise SystemExit("app did not register the hotkey (is another Clip Brain running?)")
+        time.sleep(3)
+        keys((0x11, 0), (0x12, 0), (0x56, 0), (0x56, 1), (0x12, 1), (0x11, 1))
+        time.sleep(1.5)
+        if not w.user32.IsWindowVisible(w.user32.FindWindowW(None, "Clip Brain Search")):
+            raise SystemExit("search window did not open")
+        subprocess.run(["node", os.path.join(ROOT, "tests", "demo_cdp.js"), str(PORT), frames_dir],
+                       check=True, cwd=frames_dir)
+    finally:
+        app.kill()
 
-    def measure():
-        r = win.root
-        box["b"] = (r.winfo_rootx(), r.winfo_rooty(),
-                    r.winfo_rootx() + r.winfo_width(), r.winfo_rooty() + r.winfo_height())
-    win.calls.put(("call", measure))
-    time.sleep(0.3)
-    frames, durations = [], []
-
-    def snap(ms):
-        frames.append(ImageGrab.grab(box["b"], all_screens=True).convert("RGB"))
-        durations.append(ms)
-
-    def set_query(q):
-        win.calls.put(("call", lambda: win.q.set(q)))
-
-    snap(1400)
-    for q in SCRIPT[1:]:
-        for i in range(1, len(q) + 1):
-            set_query(q[:i])
-            time.sleep(0.07)
-            snap(70)
-        time.sleep(0.4)
-        snap(1800)
-        if q == SCRIPT[1]:
-            key = len(frames) - 1
-        set_query("")
-        time.sleep(0.3)
-    win.quit()
-
-    w = 640
-    small = [f.resize((w, int(f.height * w / f.width))) for f in frames]
-    pal = [f.quantize(colors=128, method=2) for f in small]
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    pal[0].save(OUT, save_all=True, append_images=pal[1:], duration=durations, loop=0, optimize=True)
-    frames[key].save(os.path.join(ROOT, "docs", "screenshot.png"))
-    print(f"wrote {OUT} ({len(frames)} frames, {os.path.getsize(OUT) // 1024} KB)")
-    store.close()
-    shutil.rmtree(os.environ["CLIPBRAIN_HOME"], ignore_errors=True)
+    frames = json.load(open(os.path.join(frames_dir, "frames.json")))
+    imgs = [Image.open(f["file"]).convert("RGB") for f in frames]
+    width = 640
+    small = [im.resize((width, round(im.height * width / im.width)), Image.LANCZOS) for im in imgs]
+    pal = [im.quantize(colors=160, method=Image.Quantize.MEDIANCUT) for im in small]
+    pal[0].save(os.path.join(DOCS, "demo.gif"), save_all=True, append_images=pal[1:],
+                duration=[f["ms"] for f in frames], loop=0, optimize=True)
+    still = next(i for i, f in enumerate(frames) if f["ms"] == 1500)  # first query, settled
+    imgs[still].save(os.path.join(DOCS, "screenshot.png"))
+    print(f"wrote docs/demo.gif ({len(frames)} frames, {os.path.getsize(os.path.join(DOCS, 'demo.gif')) // 1024} KB)")
+    shutil.rmtree(frames_dir, ignore_errors=True)
+    shutil.rmtree(HOME, ignore_errors=True)
 
 
 if __name__ == "__main__":

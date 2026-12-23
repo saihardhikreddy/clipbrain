@@ -8,6 +8,7 @@ from .privacy import DEFAULT_IGNORED_APPS
 DEFAULTS = {
     "hotkey": "ctrl+alt+v",            # opens the search box
     "fallback_hotkey": "ctrl+shift+space",
+    "backdrop": "desktop",             # glass bends a snapshot of what's behind it; "gradient" for none
     "paste_on_enter": True,            # Enter pastes into the app you came from; Shift+Enter copies only
     "max_clips": 2000,                 # oldest unpinned clips are dropped past this
     "max_age_days": 30,                # unpinned clips older than this are dropped (0 = keep forever)

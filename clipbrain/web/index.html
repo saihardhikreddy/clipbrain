@@ -1,0 +1,192 @@
+<!doctype html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Clip Brain</title>
+<link rel="stylesheet" href="./liquid-glass-ui.css">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+    color: #f2f2f7; user-select: none;
+    background: #101018 var(--backdrop, none) center / cover no-repeat;
+  }
+  /* The desktop behind the window, dimmed a little so text stays readable. */
+  .shade { position: fixed; inset: 0; background: linear-gradient(180deg, rgba(10,10,18,.35), rgba(10,10,18,.6)); }
+  /* No desktop snapshot: a calm night sky with the builder site's fading grid for the glass to bend. */
+  .gradient { background:
+      radial-gradient(75% 60% at 50% 0%, rgba(96,130,255,.75) 0, transparent 72%),
+      radial-gradient(45% 40% at 92% 100%, rgba(56,189,248,.22) 0, transparent 70%),
+      linear-gradient(180deg, #0b1020 0%, #070910 100%); }
+  .grid { position: fixed; inset: 0; display: none;
+          background-image: linear-gradient(rgba(255,255,255,.07) 1px, transparent 1px),
+                            linear-gradient(90deg, rgba(255,255,255,.07) 1px, transparent 1px);
+          background-size: 40px 40px; background-position: center;
+          -webkit-mask: radial-gradient(closest-side, #000 35%, transparent); mask: radial-gradient(closest-side, #000 35%, transparent); }
+  .gradient + .grid { display: block; }
+  main { position: relative; isolation: isolate; height: 100%; box-sizing: border-box;
+         padding: 22px 26px 16px; display: flex; flex-direction: column; gap: 14px; }
+  #field { min-height: 48px; }
+  .recent { flex: 1; overflow: hidden; display: flex; flex-direction: column; gap: 6px; transition: opacity .2s; }
+  .recent.hidden { opacity: 0; pointer-events: none; }
+  .recent h2 { margin: 4px 6px 2px; font-size: 11px; font-weight: 600; letter-spacing: .08em;
+               text-transform: uppercase; color: rgba(255,255,255,.6); }
+  .row { padding: 9px 14px; border-radius: 14px; cursor: default;
+         background: rgba(20,20,30,.38); border: 1px solid rgba(255,255,255,.08); }
+  .row:hover, .row.sel { background: rgba(88,120,255,.30); border-color: rgba(160,185,255,.38); }
+  .row .t { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .m { font-size: 11px; color: rgba(255,255,255,.6); margin-top: 2px; }
+  .empty { margin: 30px auto; color: rgba(255,255,255,.65); font-size: 13px; }
+  footer { display: flex; justify-content: space-between; font-size: 11px; color: rgba(255,255,255,.62); padding: 0 6px; }
+  .credit { position: fixed; right: 10px; bottom: 2px; font-size: 9px; color: rgba(255,255,255,.25); }
+</style>
+</head>
+<body>
+<div class="shade" id="shade"></div><div class="grid"></div>
+<main>
+  <div id="field"></div>
+  <section class="recent" id="recent"></section>
+  <footer><span id="status"></span><span>Enter paste · Shift+Enter copy · Ctrl+P pin · Ctrl+Del delete · Esc close</span></footer>
+</main>
+<script type="module">
+import { mount, h, React, GlassSearch } from "./liquid-glass-ui.js";
+
+const api = () => (window.pywebview && window.pywebview.api) || window.stubApi;
+let layerNow = null;  // the layer the field is narrowed to, or null for all
+let shift = false, mounted = null, generation = 0, recent = [], sel = 0, lastResults = [];
+addEventListener("keydown", (e) => { shift = e.shiftKey; });
+addEventListener("keyup", (e) => { shift = e.shiftKey; });
+
+const svg = (d) => h("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8,
+  strokeLinecap: "round", strokeLinejoin: "round" }, ...d.map((p) => h("path", { d: p })));
+const ICONS = {
+  all: svg(["M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1z", "M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"]),
+  pinned: svg(["M12 17v5", "M9 3h6l-1 6 3 3v2H7v-2l3-3z"]),
+  links: svg(["M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1", "M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"]),
+  code: svg(["M8 8l-4 4 4 4", "M16 8l4 4-4 4", "M13 5l-2 14"]),
+};
+const LAYERS = [["all", "Clips"], ["pinned", "Pinned"], ["links", "Links"], ["code", "Code"]];
+
+const toItem = (c) => ({ value: String(c.id), label: c.label, description: c.meta });
+
+function layers() {
+  return LAYERS.map(([value, label]) => ({
+    value, label, icon: ICONS[value],
+    search: async (query) => {
+      // Searching everything: only "Clips" answers, so nothing is listed twice.
+      if ((layerNow || "all") !== value) return [];
+      const res = await api().search(query, value);
+      lastResults = res;
+      return res.map(toItem);
+    },
+  }));
+}
+
+function choose(id, paste) { api().choose(Number(id), paste); }
+
+// The highlighted result in the field's list, if any (for Ctrl+P / Ctrl+Del).
+function highlighted() {
+  const field = document.querySelector("#field [aria-activedescendant]");
+  const opt = field && document.getElementById(field.getAttribute("aria-activedescendant"));
+  if (!opt) return null;
+  const text = opt.textContent || "";
+  return lastResults.find((c) => text.includes(c.label)) || null;
+}
+
+function renderRecent(query) {
+  const box = document.getElementById("recent");
+  box.classList.toggle("hidden", !!query);
+  box.replaceChildren();
+  const head = document.createElement("h2");
+  head.textContent = "Recent";
+  box.append(head);
+  if (!recent.length) {
+    const e = document.createElement("div");
+    e.className = "empty";
+    e.textContent = "Nothing yet. Copy something, then come back.";
+    box.append(e);
+    return;
+  }
+  recent.forEach((c, i) => {
+    const row = document.createElement("div");
+    row.className = "row" + (i === sel ? " sel" : "");
+    row.innerHTML = '<div class="t"></div><div class="m"></div>';
+    row.querySelector(".t").textContent = c.label;
+    row.querySelector(".m").textContent = c.meta;
+    row.onclick = () => choose(c.id, !shift);
+    box.append(row);
+  });
+}
+
+async function refreshRecent() {
+  recent = await api().search("", "all");
+  sel = Math.min(sel, Math.max(0, recent.length - 1));
+  renderRecent(query);
+}
+
+let query = "";
+function Field({ gen }) {
+  return h(GlassSearch, {
+    key: gen, arrive: true, label: "Search your clips", placeholder: "Search clips by meaning",
+    layers: layers(), limit: 6, className: "w-full", empty: "No matching clips",
+    onQueryChange: (q) => { query = q; renderRecent(q); },
+    onLayerChange: (l) => { layerNow = l; },
+    onAction: (item) => choose(item.value, !shift),
+  });
+}
+
+function focusField() {
+  const input = document.querySelector("#field input");
+  if (input) input.focus();
+}
+
+window.cbFocus = focusField;
+
+// For tests: type into the field the way React sees typing.
+window.cbType = (text) => {
+  const input = document.querySelector("#field input");
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+  set.call(input, text);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+};
+
+// Called by Python each time the hotkey opens the window.
+window.cbOpen = async (backdrop, status) => {
+  const shade = document.getElementById("shade");
+  if (backdrop) {
+    document.body.style.setProperty("--backdrop", `url(${backdrop})`);
+    shade.classList.remove("gradient");
+  } else {
+    document.body.style.removeProperty("--backdrop");
+    shade.classList.add("gradient");
+  }
+  document.getElementById("status").textContent = status || "";
+  query = ""; sel = 0; layerNow = null;
+  generation += 1;
+  if (mounted) mounted.update({ gen: generation }); else mounted = mount("#field", Field, { gen: generation });
+  await refreshRecent();
+  setTimeout(focusField, 30);
+  setTimeout(focusField, 200);
+};
+
+addEventListener("keydown", async (e) => {
+  if (e.key === "Escape" && !query) { api().hide(); return; }
+  if (!query && recent.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+    sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + recent.length) % recent.length;
+    renderRecent(query); e.preventDefault(); return;
+  }
+  if (!query && recent.length && e.key === "Enter") { choose(recent[sel].id, !e.shiftKey); e.preventDefault(); return; }
+  const target = query ? highlighted() : recent[sel];
+  if (!target) return;
+  if (e.ctrlKey && (e.key === "p" || e.key === "P")) {
+    e.preventDefault(); await api().pin(target.id); await refreshRecent();
+  } else if (e.ctrlKey && e.key === "Delete") {
+    e.preventDefault(); await api().remove(target.id); await refreshRecent();
+  }
+}, true);
+addEventListener("blur", () => api() && api().blurred && api().blurred());
+window.__ready = true;
+</script>
+<div class="credit">Glass: Liquid Glass UI by Bilal Abdullah Gürşen (MIT)</div>
+</body>
+</html>
