@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt pyflakes
+      - run: python -m pyflakes clipbrain tests
+      - name: Unit tests (including meaning search with the real model)
+        env:
+          CLIPBRAIN_TEST_MODEL: "1"
+          CLIPBRAIN_HOME: ${{ runner.temp }}\clipbrain
+        run: python tests/test_core.py
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Build ClipBrain.exe and the release zip
+        shell: pwsh
+        run: ./release.ps1
+      - name: Attach the zip to the GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = Get-ChildItem dist\ClipBrain-*-win64.zip | Select-Object -First 1
+          gh release view $env:GITHUB_REF_NAME 2>$null
+          if ($LASTEXITCODE -ne 0) { gh release create $env:GITHUB_REF_NAME --title "Clip Brain $env:GITHUB_REF_NAME" --generate-notes }
+          gh release upload $env:GITHUB_REF_NAME $zip.FullName --clobber
