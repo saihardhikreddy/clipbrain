@@ -54,6 +54,21 @@ class PrivacyTests(unittest.TestCase):
         ]:
             self.assertSkipped(t)
 
+    def test_cloud_connection_strings_and_bearer_tokens_are_skipped(self):
+        for t in [
+            "DefaultEndpointsProtocol=https;AccountName=acme;AccountKey="
+            + "Zm9vYmFyYmF6cXV4MTIzNDU2Nzg5MGFiY2RlZmdo" + "==;EndpointSuffix=core.windows.net",
+            "Endpoint=sb://acme.servicebus.windows.net/;SharedAccessKeyName=Root;SharedAccessKey="
+            + "abcDEF123456ghiJKL789mnoPQR012stu=",
+            "https://acme.blob.core.windows.net/c/a.txt?sv=2024-01-01&sr=b&sig=" + "aBcD1234eFgH5678iJkL%2Bmn%3D",
+            "Authorization: Bearer " + "abcdefghijklmnop1234567890",
+        ]:
+            self.assertSkipped(t)
+        # Talking about these things is fine.
+        for t in ["Rotate the AccountKey every 90 days", "the bearer of this letter",
+                  "https://example.com/search?q=sig"]:
+            self.assertKept(t)
+
     def test_card_numbers_need_a_valid_checksum(self):
         self.assertSkipped("4111 1111 1111 1111")      # well-known test Visa number
         self.assertKept("Order 1234 5678 9012 3456")   # fails Luhn

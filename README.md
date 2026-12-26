@@ -76,7 +76,8 @@ it keeps:
 - **Ignores password managers** (KeePass, KeePassXC, 1Password, Bitwarden, LastPass,
   Dashlane, Enpass, NordPass, Proton Pass and others) entirely.
 - **Skips secrets it recognises:** private keys, AWS, GitHub, OpenAI/Anthropic, Slack,
-  Google and Stripe keys, JWTs, `password=` strings, URLs with a password, card numbers
+  Google and Stripe keys, JWTs, Azure account keys and SAS links, bearer tokens, `password=` strings, URLs with a
+  password, card numbers
   (Luhn-checked), and lone tokens that look like a generated password.
 - **Forgets.** Unpinned clips older than 30 days, or beyond the newest 2,000, are deleted.
   "Clear history" in the tray deletes everything that isn't pinned.

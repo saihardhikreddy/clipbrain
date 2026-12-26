@@ -25,6 +25,10 @@ _SECRET_PATTERNS = [
     ("connection string password",
      re.compile(r"(?i)\b(?:password|pwd|passwd)\s*[=:]\s*\S{4,}")),
     ("URL with password", re.compile(r"\b[a-z][a-z0-9+.\-]*://[^/\s:@]+:[^/\s@]+@")),
+    # Azure storage / Service Bus / Event Hub connection strings and SAS URLs.
+    ("Azure key", re.compile(r"(?i)\b(?:AccountKey|SharedAccessKey)\s*=\s*[A-Za-z0-9+/]{20,}={0,2}")),
+    ("Azure SAS signature", re.compile(r"[?&]sig=[A-Za-z0-9%+/]{20,}")),
+    ("bearer token", re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/\-]{20,}=*")),
 ]
 
 _CARD_RE = re.compile(r"(?<!\d)(?:\d[ \-]?){12,18}\d(?!\d)")
