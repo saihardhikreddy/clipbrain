@@ -29,6 +29,10 @@ _SECRET_PATTERNS = [
     ("Azure key", re.compile(r"(?i)\b(?:AccountKey|SharedAccessKey)\s*=\s*[A-Za-z0-9+/]{20,}={0,2}")),
     ("Azure SAS signature", re.compile(r"[?&]sig=[A-Za-z0-9%+/]{20,}")),
     ("bearer token", re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/\-]{20,}=*")),
+    ("GitLab token", re.compile(r"\bglpat-[A-Za-z0-9_\-]{20,}")),
+    ("npm token", re.compile(r"\bnpm_[A-Za-z0-9]{36}\b")),
+    ("Hugging Face token", re.compile(r"\bhf_[A-Za-z0-9]{30,}\b")),
+    ("SendGrid key", re.compile(r"\bSG\.[A-Za-z0-9_\-]{22}\.[A-Za-z0-9_\-]{43}\b")),
 ]
 
 _CARD_RE = re.compile(r"(?<!\d)(?:\d[ \-]?){12,18}\d(?!\d)")

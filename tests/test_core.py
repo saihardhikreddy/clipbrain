@@ -64,9 +64,18 @@ class PrivacyTests(unittest.TestCase):
             "Authorization: Bearer " + "abcdefghijklmnop1234567890",
         ]:
             self.assertSkipped(t)
+        # Developer tokens from GitLab, npm, Hugging Face and SendGrid.
+        for t in [
+            "glpat-" + "Ab12Cd34Ef56Gh78Ij90",
+            "npm_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8",
+            "hf_" + "AbCdEfGhIjKlMnOpQrStUvWxYz123456",
+            "SG." + "abcdefghijklmnopqrstuv" + "." + "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopq",
+        ]:
+            self.assertSkipped(t)
         # Talking about these things is fine.
         for t in ["Rotate the AccountKey every 90 days", "the bearer of this letter",
-                  "https://example.com/search?q=sig"]:
+                  "https://example.com/search?q=sig",
+                  "npm_modules", "hf_hub_download", "SG.Mall road"]:
             self.assertKept(t)
 
     def test_card_numbers_need_a_valid_checksum(self):
