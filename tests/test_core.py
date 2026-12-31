@@ -183,6 +183,29 @@ class StoreTests(unittest.TestCase):
 
 
 @unittest.skipUnless(os.environ.get("CLIPBRAIN_TEST_MODEL"), "set CLIPBRAIN_TEST_MODEL=1")
+class ConfigTests(unittest.TestCase):
+    def test_wrong_kinds_fall_back_to_defaults(self):
+        from clipbrain.config import DEFAULTS, merge
+        cfg = merge({"max_clips": "2000", "paste_on_enter": "no", "max_age_days": True,
+                     "max_clip_chars": -5, "ignored_apps": "keepass.exe", "hotkey": 7})
+        for key in ("max_clips", "paste_on_enter", "max_age_days", "max_clip_chars", "ignored_apps", "hotkey"):
+            self.assertEqual(cfg[key], DEFAULTS[key], key)
+
+    def test_good_values_and_unknown_keys_are_kept(self):
+        from clipbrain.config import merge
+        cfg = merge({"max_clips": 500, "max_age_days": 0, "paste_on_enter": False,
+                     "ignored_apps": ["a.exe"], "fallback_hotkey": None, "extra": 1})
+        self.assertEqual((cfg["max_clips"], cfg["max_age_days"], cfg["paste_on_enter"]), (500, 0, False))
+        self.assertEqual(cfg["ignored_apps"], ["a.exe"])
+        self.assertIsNone(cfg["fallback_hotkey"])
+        self.assertEqual(cfg["extra"], 1)
+
+    def test_a_file_that_is_not_an_object_gives_the_defaults(self):
+        from clipbrain.config import DEFAULTS, merge
+        self.assertEqual(merge([1, 2]), DEFAULTS)
+        self.assertEqual(merge("x"), DEFAULTS)
+
+
 class MeaningSearchTests(unittest.TestCase):
     def test_finds_clips_by_meaning(self):
         from clipbrain.config import DEFAULTS, data_dir

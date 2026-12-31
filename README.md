@@ -101,7 +101,8 @@ it keeps:
 ## Settings
 
 `%APPDATA%\ClipBrain\config.json` is created on first launch. Restart Clip Brain after
-editing it.
+editing it. A value of the wrong kind (such as `"2000"` in quotes, or a negative number) is
+ignored and the default used instead; set `fallback_hotkey` to `null` to turn it off.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
